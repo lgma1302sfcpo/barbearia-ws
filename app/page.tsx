@@ -165,16 +165,27 @@ const displayDate = (date: string) =>
     month: 'short',
     timeZone: 'UTC',
   }).format(new Date(`${date}T12:00:00Z`));
-const expectedServicePrice = (service: string) =>
-  SERVICE_OPTIONS.find(
-    (item) =>
-      item.name.toLocaleLowerCase('pt-BR') ===
+// Preços especiais nas vésperas de Natal e Ano Novo (24/12 e 31/12).
+const HOLIDAY_SERVICE_PRICES: Record<string, number> = {
+  Corte: 5000,
+  'Corte + barba': 8000,
+};
+const isHolidayPriceDate = (date: string) => /-12-(24|31)$/.test(date);
+const servicePriceOn = (item: { name: string; cents: number }, date: string) =>
+  (isHolidayPriceDate(date) ? HOLIDAY_SERVICE_PRICES[item.name] : undefined) ??
+  item.cents;
+const expectedServicePrice = (service: string, date: string) => {
+  const item = SERVICE_OPTIONS.find(
+    (option) =>
+      option.name.toLocaleLowerCase('pt-BR') ===
       service.trim().toLocaleLowerCase('pt-BR'),
-  )?.cents ?? null;
+  );
+  return item ? servicePriceOn(item, date) : null;
+};
 const hasPaymentOrPriceIssue = (item: Appointment) =>
   item.payment === 'Não pagou' ||
-  (expectedServicePrice(item.service) !== null &&
-    item.amount_cents !== expectedServicePrice(item.service));
+  (expectedServicePrice(item.service, item.date) !== null &&
+    item.amount_cents !== expectedServicePrice(item.service, item.date));
 const monthlyProgressTone = (cutsUsed: number) => {
   if (cutsUsed >= 4)
     return {
@@ -973,7 +984,11 @@ function Appointments({
     setService(value);
     setDistribution('split');
     const selected = SERVICE_OPTIONS.find((item) => item.name === value);
-    setAmount(selected ? String(selected.cents / 100).replace('.', ',') : '');
+    setAmount(
+      selected
+        ? String(servicePriceOn(selected, selectedDate) / 100).replace('.', ',')
+        : '',
+    );
     setCustomAmount(false);
   }
   async function submit(event: FormEvent) {
@@ -1125,14 +1140,14 @@ function Appointments({
                 <NativeSelectOption value="" disabled>
                   Selecione uma opção
                 </NativeSelectOption>
-                {service && service !== 'Outro' && expectedServicePrice(service) === null && (
+                {service && service !== 'Outro' && expectedServicePrice(service, selectedDate) === null && (
                   <NativeSelectOption value={service}>
                     {service} (antigo)
                   </NativeSelectOption>
                 )}
                 {SERVICE_OPTIONS.map((item) => (
                   <NativeSelectOption key={item.name} value={item.name}>
-                    {item.name} · {money.format(item.cents / 100)}
+                    {item.name} · {money.format(servicePriceOn(item, selectedDate) / 100)}
                   </NativeSelectOption>
                 ))}
                 <NativeSelectOption value="Outro">Outro</NativeSelectOption>
@@ -1192,7 +1207,11 @@ function Appointments({
                       (item) => item.name === service,
                     );
                     if (selected)
-                      setAmount(String(selected.cents / 100).replace('.', ','));
+                      setAmount(
+                        String(
+                          servicePriceOn(selected, selectedDate) / 100,
+                        ).replace('.', ','),
+                      );
                   }
                 }}
               >
@@ -1340,13 +1359,13 @@ function ProfessionalPanel({
                   {item.id === lastAddedId && (
                     <small className="last-added-note">último adicionado*</small>
                   )}
-                  {expectedServicePrice(item.service) !== null &&
+                  {expectedServicePrice(item.service, item.date) !== null &&
                     item.amount_cents !==
-                      expectedServicePrice(item.service) && (
+                      expectedServicePrice(item.service, item.date) && (
                       <small className="issue-note">
                         Esperado:{' '}
                         {money.format(
-                          expectedServicePrice(item.service)! / 100,
+                          expectedServicePrice(item.service, item.date)! / 100,
                         )}
                       </small>
                     )}
@@ -1360,7 +1379,7 @@ function ProfessionalPanel({
                   <small>{item.time}</small>
                 </td>
                 <td
-                  className={`text-right font-bold ${item.custom_amount || (expectedServicePrice(item.service) !== null && item.amount_cents !== expectedServicePrice(item.service)) ? 'issue-note' : 'text-foreground'}`}
+                  className={`text-right font-bold ${item.custom_amount || (expectedServicePrice(item.service, item.date) !== null && item.amount_cents !== expectedServicePrice(item.service, item.date)) ? 'issue-note' : 'text-foreground'}`}
                 >
                   {money.format(item.amount_cents / 100)}
                 </td>
