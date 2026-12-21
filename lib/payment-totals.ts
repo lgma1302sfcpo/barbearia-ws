@@ -142,3 +142,104 @@ export function buildDailySummary({ appointments, monthlyCuts, expenses, sales }
 
   return entries;
 }
+
+type MonthlyService = ServicePayment & {
+  professional: string;
+  tip_cents?: number;
+};
+
+type MonthlySummaryInput = {
+  appointments: readonly (MonthlyService & { date: string })[];
+  monthlyCuts: readonly (MonthlyService & { start_date: string })[];
+  expenses: readonly { date: string; professional: string | null; amount_cents: number }[];
+  beverageSales: readonly { date: string; quantity: number; unit_price_cents: number }[];
+};
+
+const sumBy = <T>(items: readonly T[], value: (item: T) => number) =>
+  items.reduce((sum, item) => sum + value(item), 0);
+
+// Rounded per service, so professional + shop always equals the service price.
+const paidProfessionalShare = (item: ServicePayment) =>
+  Math.round(professionalShare(item));
+
+function summarizePeriod({ appointments, monthlyCuts, expenses, beverageSales }: MonthlySummaryInput) {
+  const services: MonthlyService[] = [...appointments, ...monthlyCuts];
+  const expensesOf = (professional: string | null) =>
+    sumBy(expenses.filter((item) => item.professional === professional), (item) => item.amount_cents);
+
+  const person = (name: string) => {
+    const own = services.filter((item) => item.professional === name);
+    const paid = own.filter((item) => item.payment !== 'Não pagou');
+    const unpaidItems = own.filter((item) => item.payment === 'Não pagou');
+    const gross = sumBy(paid, (item) => item.amount_cents);
+    const share = sumBy(paid, paidProfessionalShare);
+    const tips = sumBy(own, (item) => item.tip_cents || 0);
+    const unpaid = sumBy(unpaidItems, unpaidShopShare);
+    const ownExpenses = expensesOf(name);
+    // All PIX FLAVIO payments land with Flávio, whoever did the service.
+    const pixPaid = name === 'Flávio'
+      ? sumBy(services.filter((item) => item.payment === 'PIX FLAVIO'), paidProfessionalShare)
+      : 0;
+    return {
+      count: own.length,
+      unpaidCount: unpaidItems.length,
+      gross,
+      share,
+      shopShare: gross - share,
+      shopOnly: sumBy(paid.filter((item) => item.distribution === 'shop'), (item) => item.amount_cents),
+      tips,
+      unpaid,
+      expenses: ownExpenses,
+      pixPaid,
+      final: share + tips - unpaid - ownExpenses - pixPaid,
+    };
+  };
+
+  const flavio = person('Flávio');
+  const fernando = person('Fernando');
+  const drinks = sumBy(beverageSales, (item) => item.quantity * item.unit_price_cents);
+  const shopShare = flavio.shopShare + fernando.shopShare;
+  const shopUnpaid = flavio.unpaid + fernando.unpaid;
+  // Professionals' own expenses are already deducted from their payouts.
+  const shopExpenses = expensesOf(null);
+  return {
+    flavio,
+    fernando,
+    shop: {
+      share: shopShare,
+      unpaid: shopUnpaid,
+      drinks,
+      expenses: shopExpenses,
+      final: shopShare + shopUnpaid + drinks - shopExpenses,
+    },
+    services: flavio.gross + fernando.gross,
+    count: flavio.count + fernando.count,
+    unpaidCount: flavio.unpaidCount + fernando.unpaidCount,
+    tips: flavio.tips + fernando.tips,
+    drinks,
+    expenses: sumBy(expenses, (item) => item.amount_cents),
+  };
+}
+
+export type PeriodSummary = ReturnType<typeof summarizePeriod>;
+
+export function buildMonthlySummary(data: MonthlySummaryInput) {
+  const dates = new Set([
+    ...data.appointments.map((item) => item.date),
+    ...data.monthlyCuts.map((item) => item.start_date),
+    ...data.expenses.map((item) => item.date),
+    ...data.beverageSales.map((item) => item.date),
+  ]);
+  return {
+    total: summarizePeriod(data),
+    days: Array.from(dates).sort().reverse().map((date) => ({
+      date,
+      ...summarizePeriod({
+        appointments: data.appointments.filter((item) => item.date === date),
+        monthlyCuts: data.monthlyCuts.filter((item) => item.start_date === date),
+        expenses: data.expenses.filter((item) => item.date === date),
+        beverageSales: data.beverageSales.filter((item) => item.date === date),
+      }),
+    })),
+  };
+}

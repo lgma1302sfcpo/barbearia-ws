@@ -44,6 +44,8 @@ import {
   professionalShare,
   shopServiceShare,
   buildDailySummary,
+  buildMonthlySummary,
+  type PeriodSummary,
 } from '@/lib/payment-totals';
 
 type Appointment = {
@@ -347,60 +349,7 @@ export default function Home() {
     };
   }, [dayAppointments, dayMonthlyCuts, daySales, dayExpenses]);
 
-  const monthly = useMemo(() => {
-    const monthlyServices = [...data.appointments, ...data.monthlyCuts];
-    const flavioPixPaid = pixFlavioPaidShare(monthlyServices);
-    const flavioAdjustment = distributionAdjustment(monthlyServices.filter((item) => item.professional === 'Flávio'));
-    const fernandoAdjustment = distributionAdjustment(monthlyServices.filter((item) => item.professional === 'Fernando'));
-    const flavioServices = monthlyServices
-      .filter((item) => item.professional === 'Flávio' && item.payment !== 'Não pagou')
-      .reduce((sum, item) => sum + item.amount_cents, 0);
-    const flavioTips = data.appointments
-      .filter((item) => item.professional === 'Flávio')
-      .reduce((sum, item) => sum + (item.tip_cents || 0), 0);
-    const flavio = flavioServices + flavioTips;
-    const fernandoServices = monthlyServices
-      .filter((item) => item.professional === 'Fernando' && item.payment !== 'Não pagou')
-      .reduce((sum, item) => sum + item.amount_cents, 0);
-    const fernandoTips = data.appointments
-      .filter((item) => item.professional === 'Fernando')
-      .reduce((sum, item) => sum + (item.tip_cents || 0), 0);
-    const fernando = fernandoServices + fernandoTips;
-    const caixinha = data.appointments.reduce((sum, item) => sum + (item.tip_cents || 0), 0);
-    const naoPagou = monthlyServices
-      .filter((item) => item.payment === 'Não pagou')
-      .reduce((sum, item) => sum + unpaidShopShare(item), 0);
-    const drinks = data.beverageSales.reduce(
-      (sum, item) => sum + item.quantity * item.unit_price_cents,
-      0,
-    );
-    const expenses = data.expenses.reduce(
-      (sum, item) => sum + item.amount_cents,
-      0,
-    );
-    const flavioExpenses = data.expenses
-      .filter((item) => item.professional === 'Flávio')
-      .reduce((sum, item) => sum + item.amount_cents, 0);
-    const fernandoExpenses = data.expenses
-      .filter((item) => item.professional === 'Fernando')
-      .reduce((sum, item) => sum + item.amount_cents, 0);
-    return {
-      flavio,
-      fernando,
-      services: flavio + fernando,
-      caixinha,
-      naoPagou,
-      drinks,
-      expenses,
-      flavioExpenses,
-      fernandoExpenses,
-      flavioPixPaid,
-      flavioAdjustment,
-      fernandoAdjustment,
-      flavioTips,
-      fernandoTips,
-    };
-  }, [data]);
+  const monthly = useMemo(() => buildMonthlySummary(data), [data]);
 
   function changeMonth(offset: number) {
     const value = new Date(`${month}-15T12:00:00Z`);
@@ -796,54 +745,60 @@ export default function Home() {
               )}
             </div>
           )}
-          {section !== 'mensais' && (
-            <Summary
-              icon={<CircleDollarSign />}
-              label="Faturamento bruto do dia"
-              value={money.format(totals.services / 100)}
-              highlight
-            />
-          )}
-          <Summary
-            icon={<Users />}
-            label="Clientes atendidos"
-            value={String(dayAppointments.length + dayMonthlyCuts.length)}
-          />
-          <ProfessionalSplitSummary
-            flavio={totals.flavio}
-            flavioAdjustment={totals.flavioAdjustment}
-            fernandoAdjustment={totals.fernandoAdjustment}
-            fernando={totals.fernando}
-            flavioPixPaid={totals.flavioPixPaid}
-            flavioExpenses={totals.flavioExpenses}
-            fernandoExpenses={totals.fernandoExpenses}
-            flavioTips={totals.flavioTips}
-            fernandoTips={totals.fernandoTips}
-          />
-          <Summary
-            icon={<Banknote />}
-            label="Parte da barbearia"
-            value={money.format(shopServiceShare(totals.services - totals.caixinha, totals.flavioAdjustment + totals.fernandoAdjustment) / 100)}
-          />
-          {totals.caixinha > 0 && (
-            <Summary
-              icon={<Banknote />}
-              label="Caixinha"
-              value={money.format(totals.caixinha / 100)}
-              valueClassName="text-amber-600"
-            />
-          )}
-          {totals.naoPagou > 0 && (
-            <Summary
-              icon={<Banknote />}
-              label="Não pagou · a compensar no repasse"
-              value={money.format(totals.naoPagou / 100)}
-              valueClassName="text-orange-600"
-            />
+          {section === 'resumo' ? (
+            <MonthlyShares total={monthly.total} />
+          ) : (
+            <>
+              {section !== 'mensais' && (
+                <Summary
+                  icon={<CircleDollarSign />}
+                  label="Faturamento bruto do dia"
+                  value={money.format(totals.services / 100)}
+                  highlight
+                />
+              )}
+              <Summary
+                icon={<Users />}
+                label="Clientes atendidos"
+                value={String(dayAppointments.length + dayMonthlyCuts.length)}
+              />
+              <ProfessionalSplitSummary
+                flavio={totals.flavio}
+                flavioAdjustment={totals.flavioAdjustment}
+                fernandoAdjustment={totals.fernandoAdjustment}
+                fernando={totals.fernando}
+                flavioPixPaid={totals.flavioPixPaid}
+                flavioExpenses={totals.flavioExpenses}
+                fernandoExpenses={totals.fernandoExpenses}
+                flavioTips={totals.flavioTips}
+                fernandoTips={totals.fernandoTips}
+              />
+              <Summary
+                icon={<Banknote />}
+                label="Parte da barbearia"
+                value={money.format(shopServiceShare(totals.services - totals.caixinha, totals.flavioAdjustment + totals.fernandoAdjustment) / 100)}
+              />
+              {totals.caixinha > 0 && (
+                <Summary
+                  icon={<Banknote />}
+                  label="Caixinha"
+                  value={money.format(totals.caixinha / 100)}
+                  valueClassName="text-amber-600"
+                />
+              )}
+              {totals.naoPagou > 0 && (
+                <Summary
+                  icon={<Banknote />}
+                  label="Não pagou · a compensar no repasse"
+                  value={money.format(totals.naoPagou / 100)}
+                  valueClassName="text-orange-600"
+                />
+              )}
+            </>
           )}
         </section>
 
-        {!loading && (
+        {!loading && section !== 'resumo' && (
           <DailySummary
             date={selectedDate}
             appointments={dayAppointments}
@@ -864,7 +819,7 @@ export default function Home() {
             selectedDate={selectedDate}
             save={save}
             remove={remove}
-            monthly={monthly}
+            monthly={monthly.total}
             recentlyAddedId={recentlyAddedId}
           />
         ) : section === 'mensais' ? (
@@ -891,7 +846,7 @@ export default function Home() {
             remove={remove}
           />
         ) : (
-          <Monthly data={data} totals={monthly} />
+          <Monthly summary={monthly} />
         )}
       </div>
     </main>
@@ -920,7 +875,7 @@ function Appointments({
     method?: 'POST' | 'PATCH',
   ) => Promise<boolean>;
   remove: (entity: string, id: number) => Promise<void>;
-  monthly: ReturnType<typeof monthTotals>;
+  monthly: PeriodSummary;
   recentlyAddedId: number | null;
 }) {
   const [professional, setProfessional] = useState<'' | 'Flávio' | 'Fernando'>(
@@ -2501,28 +2456,86 @@ function Expenses({
   );
 }
 
-function Monthly({
-  data,
-  totals,
+function MonthlyShares({ total }: { total: PeriodSummary }) {
+  return (
+    <>
+      <ShareCard
+        icon={<CircleDollarSign />}
+        label="Total do mês"
+        value={total.services}
+        detail={`${total.count} atendimento${total.count === 1 ? '' : 's'}${total.unpaidCount > 0 ? `, ${total.unpaidCount} não pago${total.unpaidCount === 1 ? '' : 's'} (fora do total)` : ''}`}
+        className="border-[#f2a24a]/45 bg-[#fff7ea]"
+      />
+      <ShareCard
+        icon={<Scissors />}
+        label="Parte do Flávio · 60%"
+        value={total.flavio.share}
+        detail={`Fez ${money.format(total.flavio.gross / 100)} no mês`}
+        note={shopOnlyNote(total.flavio.shopOnly)}
+        className="border-[#8fc8b9] bg-[#e7f3ef]"
+      />
+      <ShareCard
+        icon={<Scissors />}
+        label="Parte do Fernando · 60%"
+        value={total.fernando.share}
+        detail={`Fez ${money.format(total.fernando.gross / 100)} no mês`}
+        note={shopOnlyNote(total.fernando.shopOnly)}
+        className="border-[#b6b9dd] bg-[#eeeefa]"
+      />
+      <ShareCard
+        icon={<Banknote />}
+        label="Parte da barbearia · 40%"
+        value={total.shop.share}
+        detail={`${money.format(total.flavio.shopShare / 100)} do Flávio + ${money.format(total.fernando.shopShare / 100)} do Fernando`}
+        className="bg-card"
+      />
+    </>
+  );
+}
+const shopOnlyNote = (cents: number) =>
+  cents > 0
+    ? `Inclui ${money.format(cents / 100)} em serviços 100% da barbearia`
+    : undefined;
+function ShareCard({
+  icon,
+  label,
+  value,
+  detail,
+  note,
+  className,
 }: {
-  data: DataSet;
-  totals: ReturnType<typeof monthTotals>;
+  icon: ReactNode;
+  label: string;
+  value: number;
+  detail: string;
+  note?: string;
+  className: string;
 }) {
-  const days = Array.from(
-    new Set([
-      ...data.appointments.map((x) => x.date),
-      ...data.monthlyCuts.map((x) => x.start_date),
-      ...data.beverageSales.map((x) => x.date),
-      ...data.expenses.map((x) => x.date),
-    ]),
-  )
-    .sort()
-    .reverse();
+  return (
+    <article className={`rounded-2xl border p-5 shadow-sm ${className}`}>
+      <div className="flex items-center gap-2 text-sm font-bold [&_svg]:size-4">
+        {icon}
+        {label}
+      </div>
+      <p className="mt-3 text-3xl font-black tracking-tight tabular-nums">
+        {money.format(value / 100)}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+      {note && <p className="mt-1 text-xs text-muted-foreground">{note}</p>}
+    </article>
+  );
+}
+
+function Monthly({
+  summary: { total, days },
+}: {
+  summary: ReturnType<typeof buildMonthlySummary>;
+}) {
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <DataCard
-        title="Fechamento por dia"
-        subtitle="Serviços, bebidas e gastos no mês"
+        title="Divisão por dia"
+        subtitle="Flávio + Fernando + barbearia = total do dia"
         count={days.length}
       >
         {days.length ? (
@@ -2530,119 +2543,153 @@ function Monthly({
             <thead>
               <tr>
                 <th>Data</th>
-                <th className="text-right">Flávio</th>
-                <th className="text-right">Fernando</th>
-                <th className="text-right">Bebidas</th>
-                <th className="text-right">Gastos</th>
-                <th className="text-right">Caixinha</th>
-                <th className="text-right">A compensar no repasse</th>
-                <th className="text-right">Parte da barbearia</th>
+                <th className="text-right">Flávio (60%)</th>
+                <th className="text-right">Fernando (60%)</th>
+                <th className="text-right">Barbearia (40%)</th>
+                <th className="text-right">Total do dia</th>
               </tr>
             </thead>
             <tbody>
-              {days.map((date) => {
-                const dayAppointments = data.appointments.filter((x) => x.date === date);
-                const services = [
-                  ...dayAppointments,
-                  ...data.monthlyCuts.filter((x) => x.start_date === date),
-                ];
-                const flavioServices = services
-                  .filter((x) => x.professional === 'Flávio' && x.payment !== 'Não pagou')
-                  .reduce((s, x) => s + x.amount_cents, 0);
-                const flavioTips = dayAppointments
-                  .filter((x) => x.professional === 'Flávio')
-                  .reduce((s, x) => s + (x.tip_cents || 0), 0);
-                const flavio = flavioServices + flavioTips;
-                const fernandoServices = services
-                  .filter((x) => x.professional === 'Fernando' && x.payment !== 'Não pagou')
-                  .reduce((s, x) => s + x.amount_cents, 0);
-                const fernandoTips = dayAppointments
-                  .filter((x) => x.professional === 'Fernando')
-                  .reduce((s, x) => s + (x.tip_cents || 0), 0);
-                const fernando = fernandoServices + fernandoTips;
-                const caixinha = dayAppointments.reduce((s, x) => s + (x.tip_cents || 0), 0);
-                const naoPagou = services
-                  .filter((x) => x.payment === 'Não pagou')
-                  .reduce((s, x) => s + unpaidShopShare(x), 0);
-                const drinks = data.beverageSales
-                  .filter((x) => x.date === date)
-                  .reduce((s, x) => s + x.quantity * x.unit_price_cents, 0);
-                const expenses = data.expenses
-                  .filter((x) => x.date === date)
-                  .reduce((s, x) => s + x.amount_cents, 0);
+              {days.map((day) => {
+                const extras = [
+                  day.tips > 0 && `Caixinha ${money.format(day.tips / 100)}`,
+                  day.drinks > 0 && `Bebidas ${money.format(day.drinks / 100)}`,
+                  day.expenses > 0 &&
+                    `Gastos ${money.format(day.expenses / 100)}`,
+                  day.unpaidCount > 0 &&
+                    `${day.unpaidCount} não pago${day.unpaidCount === 1 ? '' : 's'}`,
+                ].filter(Boolean);
                 return (
-                  <tr key={date}>
-                    <td className="font-bold">{displayDate(date)}</td>
-                    <td className="text-right">{money.format(flavio / 100)}</td>
-                    <td className="text-right">
-                      {money.format(fernando / 100)}
+                  <tr key={day.date}>
+                    <td className="align-top">
+                      <strong>{displayDate(day.date)}</strong>
+                      {extras.length > 0 && <small>{extras.join(' · ')}</small>}
                     </td>
-                    <td className="text-right">{money.format(drinks / 100)}</td>
-                    <td className="text-right text-red-700">
-                      {money.format(expenses / 100)}
-                    </td>
-                    <td className="text-right text-amber-600">
-                      {caixinha > 0 ? money.format(caixinha / 100) : '-'}
-                    </td>
-                    <td className="text-right text-orange-600">
-                      {naoPagou > 0 ? money.format(naoPagou / 100) : '-'}
-                    </td>
-                    <td className="text-right font-bold">
-                      {money.format(shopServiceShare(flavio + fernando - caixinha, distributionAdjustment(services)) / 100)}
-                    </td>
+                    <ShareCell share={day.flavio.share} gross={day.flavio.gross} />
+                    <ShareCell
+                      share={day.fernando.share}
+                      gross={day.fernando.gross}
+                    />
+                    <ShareCell share={day.shop.share} />
+                    <ShareCell share={day.services} />
                   </tr>
                 );
               })}
             </tbody>
+            <tfoot className="border-t-2 bg-[#fff7ea]">
+              <tr>
+                <td className="align-top">
+                  <strong>Total do mês</strong>
+                </td>
+                <ShareCell share={total.flavio.share} gross={total.flavio.gross} />
+                <ShareCell
+                  share={total.fernando.share}
+                  gross={total.fernando.gross}
+                />
+                <ShareCell share={total.shop.share} />
+                <ShareCell share={total.services} />
+              </tr>
+            </tfoot>
           </table>
         ) : (
           <Empty text="Nenhum movimento neste mês." />
         )}
       </DataCard>
-      <aside className="space-y-5">
-        <section className="rounded-2xl bg-[#172b36] p-5 text-white shadow-sm">
-          <p className="mb-5 text-xs font-bold uppercase tracking-[.14em] text-white/55">
-            Fechamento do mês
-          </p>
-          <BigLine label="Serviços" value={totals.services} />
-          <BigLine label="Bebidas" value={totals.drinks} />
-          <BigLine label="Gastos" value={totals.expenses} negative />
-          {totals.caixinha > 0 && (
-            <BigLine label="Caixinha" value={totals.caixinha} negative />
-          )}
-          {totals.naoPagou > 0 && (
-            <BigLine label="Não pagou · a compensar no repasse" value={totals.naoPagou} />
-          )}
-          <div className="my-4 h-px bg-white/15" />
-          <BigLine
-            label="Saldo da barbearia"
-            value={shopServiceShare(totals.services - totals.caixinha, totals.flavioAdjustment + totals.fernandoAdjustment) + totals.drinks - totals.expenses}
-            strong
-          />
-        </section>
-        <section className="rounded-2xl border bg-card p-5 shadow-sm">
-          <FormTitle
-            title="Repasses do mês"
-            text="Valores conforme a distribuição de cada atendimento."
-          />
-          <PersonSummary
+      <section className="rounded-2xl border bg-card p-5 shadow-sm">
+        <FormTitle
+          title="Acerto final do mês"
+          text="A parte de cada um, com caixinha, gastos e outros ajustes."
+        />
+        <div className="mt-4 space-y-4">
+          <Settlement
             name="Flávio"
-            total={totals.flavio}
-            adjustment={totals.flavioAdjustment}
-            tips={totals.flavioTips}
-            expenses={totals.flavioExpenses}
-            paidShare={totals.flavioPixPaid}
+            className="border-[#8fc8b9] bg-[#e7f3ef]"
+            result="Falta receber"
+            final={total.flavio.final}
+            lines={[
+              ['Parte dos serviços (60%)', total.flavio.share],
+              ['Caixinha', total.flavio.tips],
+              ['Clientes que não pagaram', -total.flavio.unpaid],
+              ['Gastos', -total.flavio.expenses],
+              ['Já recebido no PIX FLAVIO', -total.flavio.pixPaid],
+            ]}
           />
-          <div className="my-4 h-px bg-border" />
-          <PersonSummary
+          <Settlement
             name="Fernando"
-            total={totals.fernando}
-            adjustment={totals.fernandoAdjustment}
-            tips={totals.fernandoTips}
-            expenses={totals.fernandoExpenses}
+            className="border-[#b6b9dd] bg-[#eeeefa]"
+            result="Falta receber"
+            final={total.fernando.final}
+            lines={[
+              ['Parte dos serviços (60%)', total.fernando.share],
+              ['Caixinha', total.fernando.tips],
+              ['Clientes que não pagaram', -total.fernando.unpaid],
+              ['Gastos', -total.fernando.expenses],
+            ]}
           />
-        </section>
-      </aside>
+          <Settlement
+            name="Barbearia"
+            className="bg-muted/45"
+            result="Saldo"
+            final={total.shop.final}
+            lines={[
+              ['Parte dos serviços (40%)', total.shop.share],
+              ['Compensação de não pagos', total.shop.unpaid],
+              ['Bebidas', total.shop.drinks],
+              ['Gastos da barbearia', -total.shop.expenses],
+            ]}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+function ShareCell({ share, gross }: { share: number; gross?: number }) {
+  return (
+    <td className="whitespace-nowrap text-right align-top tabular-nums">
+      <strong>{money.format(share / 100)}</strong>
+      {gross !== undefined && gross > 0 && (
+        <small>fez {money.format(gross / 100)}</small>
+      )}
+    </td>
+  );
+}
+function Settlement({
+  name,
+  lines,
+  result,
+  final,
+  className,
+}: {
+  name: string;
+  lines: [label: string, cents: number][];
+  result: string;
+  final: number;
+  className: string;
+}) {
+  return (
+    <div className={`rounded-xl border p-4 text-sm ${className}`}>
+      <h4 className="mb-2 font-black">{name}</h4>
+      {lines
+        .filter(([, cents], index) => index === 0 || cents !== 0)
+        .map(([label, cents], index) => (
+          <div key={label} className="flex justify-between gap-3 py-0.5">
+            <span className="text-muted-foreground">{label}</span>
+            <span
+              className={`whitespace-nowrap font-semibold tabular-nums ${cents < 0 ? 'text-red-700' : ''}`}
+            >
+              {index > 0 && (cents < 0 ? '− ' : '+ ')}
+              {money.format(Math.abs(cents) / 100)}
+            </span>
+          </div>
+        ))}
+      <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-foreground/15 pt-2 font-black">
+        <span>{result}</span>
+        <span
+          className={`whitespace-nowrap text-lg tabular-nums ${final < 0 ? 'text-red-700' : ''}`}
+        >
+          {money.format(final / 100)}
+        </span>
+      </div>
     </div>
   );
 }
@@ -2663,7 +2710,6 @@ const dayTotals = () => ({
   flavioTips: 0,
   fernandoTips: 0,
 });
-const monthTotals = dayTotals;
 function Nav({
   active,
   onClick,
@@ -3031,7 +3077,7 @@ function ProfessionalCard({
   monthly,
 }: {
   daily: ReturnType<typeof dayTotals>;
-  monthly: ReturnType<typeof monthTotals>;
+  monthly: PeriodSummary;
 }) {
   return (
     <section className="rounded-2xl bg-[#172b36] p-5 text-white shadow-sm">
@@ -3060,8 +3106,8 @@ function ProfessionalCard({
         </div>
       </div>
       <div className="mt-4 grid gap-2 rounded-xl border border-white/10 p-3 text-xs text-white/65 sm:grid-cols-2">
-        <span>Flávio no mês: {money.format(professionalBalance(monthly.flavio, 0, 0, monthly.flavioAdjustment, monthly.flavioTips) / 100)}</span>
-        <span>Fernando no mês: {money.format(professionalBalance(monthly.fernando, 0, 0, monthly.fernandoAdjustment, monthly.fernandoTips) / 100)}</span>
+        <span>Flávio no mês (60%): {money.format(monthly.flavio.share / 100)}</span>
+        <span>Fernando no mês (60%): {money.format(monthly.fernando.share / 100)}</span>
       </div>
     </section>
   );
@@ -3110,31 +3156,6 @@ function PersonSummary({
           </span>
         </div>
       )}
-    </div>
-  );
-}
-function BigLine({
-  label,
-  value,
-  negative = false,
-  strong = false,
-}: {
-  label: string;
-  value: number;
-  negative?: boolean;
-  strong?: boolean;
-}) {
-  return (
-    <div
-      className={`mb-3 flex items-center justify-between gap-4 ${strong ? 'text-lg' : 'text-sm'}`}
-    >
-      <span className={strong ? 'font-bold' : 'text-white/60'}>{label}</span>
-      <span
-        className={`font-black tabular-nums ${negative ? 'text-[#ffb17a]' : ''}`}
-      >
-        {negative ? '− ' : ''}
-        {money.format(Math.abs(value) / 100)}
-      </span>
     </div>
   );
 }
