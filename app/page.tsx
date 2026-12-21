@@ -45,6 +45,7 @@ import {
   shopServiceShare,
   buildDailySummary,
   buildMonthlySummary,
+  orderByCreation,
   type PeriodSummary,
 } from '@/lib/payment-totals';
 
@@ -60,6 +61,7 @@ type Appointment = {
   custom_amount: boolean;
   distribution?: 'split' | 'shop';
   time: string;
+  created_at: string;
 };
 type Product = { id: number; name: string; price_cents: number; stock: number };
 type BeverageSale = {
@@ -92,6 +94,7 @@ type MonthlyCut = {
   start_date: string;
   last_cut_date: string;
   time: string;
+  created_at: string;
 };
 type DataSet = {
   appointments: Appointment[];
@@ -974,11 +977,7 @@ function Appointments({
       setSubmitting(false);
     }
   }
-  const lastAddedId = items.reduce<number | null>(
-    (latestId, item) =>
-      latestId === null || item.id > latestId ? item.id : latestId,
-    null,
-  );
+  const lastAddedKey = orderByCreation(items, monthlyCuts).at(-1)?.key;
   const flavioItems = items.filter((item) => item.professional === 'Flávio');
   const fernandoItems = items.filter(
     (item) => item.professional === 'Fernando',
@@ -1003,7 +1002,7 @@ function Appointments({
             name="Flávio"
             date={selectedDate}
             items={flavioItems}
-            lastAddedId={lastAddedId}
+            lastAddedKey={lastAddedKey}
             paidShare={totals.flavioPixPaid}
             monthlyCuts={flavioMonthlyCuts}
             expenses={flavioExpenses}
@@ -1018,7 +1017,7 @@ function Appointments({
             name="Fernando"
             date={selectedDate}
             items={fernandoItems}
-            lastAddedId={lastAddedId}
+            lastAddedKey={lastAddedKey}
             monthlyCuts={fernandoMonthlyCuts}
             expenses={fernandoExpenses}
             total={totals.fernando}
@@ -1229,7 +1228,7 @@ function ProfessionalPanel({
   remove,
   edit,
   recentlyAddedId,
-  lastAddedId,
+  lastAddedKey,
   paidShare = 0,
   adjustment = 0,
   tips = 0,
@@ -1243,12 +1242,13 @@ function ProfessionalPanel({
   remove: (entity: string, id: number) => Promise<void>;
   edit: (item: Appointment) => void;
   recentlyAddedId: number | null;
-  lastAddedId: number | null;
+  lastAddedKey?: string;
   paidShare?: number;
   adjustment?: number;
   tips?: number;
 }) {
   const flavio = name === 'Flávio';
+  const rows = orderByCreation(items, monthlyCuts);
   const expensesTotal = expenses.reduce(
     (sum, item) => sum + item.amount_cents,
     0,
@@ -1292,103 +1292,112 @@ function ProfessionalPanel({
             </tr>
           </thead>
           <tbody>
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                className={`${item.id === recentlyAddedId ? 'recently-added' : ''} ${item.payment === 'Dinheiro' ? 'cash-payment' : ''} ${item.payment === 'PIX WILLIAN' ? 'pix-willian' : ''} ${hasPaymentOrPriceIssue(item) || item.custom_amount ? 'payment-issue' : ''}`}
-              >
-                <td>
-                  <strong>{item.service}</strong>
-                  {item.service === 'Outro' && <small>{item.distribution === 'shop' ? 'Sem distribuição · 100% barbearia' : 'Com distribuição · 60% / 40%'}</small>}
-                  <small>{item.client}</small>
-                  {item.payment === 'Não pagou' && (
-                    <small className="issue-note">
-                      Desconto no repasse: -{money.format(unpaidShopShare(item) / 100)}
-                    </small>
-                  )}
-                  {item.tip_cents > 0 && (
-                    <small className="tip-note">
-                      Caixinha: {money.format(item.tip_cents / 100)}
-                    </small>
-                  )}
-                  {item.id === lastAddedId && (
-                    <small className="last-added-note">último adicionado*</small>
-                  )}
-                  {expectedServicePrice(item.service, item.date) !== null &&
-                    item.amount_cents !==
-                      expectedServicePrice(item.service, item.date) && (
+            {rows.map((row) => {
+              if (row.kind === 'monthly') {
+                const { item } = row;
+                return (
+                  <tr
+                    key={row.key}
+                    className={`${item.payment === 'Dinheiro' ? 'cash-payment' : ''} ${item.payment === 'PIX WILLIAN' ? 'pix-willian' : ''} ${item.payment === 'Não pagou' || item.amount_cents === 0 ? 'payment-issue' : ''}`}
+                  >
+                    <td>
+                      <strong>Corte mensal</strong>
+                      <small>{item.client}</small>
+                      {item.payment === 'Não pagou' && (
+                        <small className="issue-note">
+                          Desconto no repasse: -{money.format(unpaidShopShare(item) / 100)}
+                        </small>
+                      )}
+                      {row.key === lastAddedKey && (
+                        <small className="last-added-note">último adicionado*</small>
+                      )}
+                      <small>
+                        Plano com {item.cuts_total}{' '}
+                        {item.cuts_total === 1 ? 'corte' : 'cortes'}
+                      </small>
+                    </td>
+                    <td>
+                      <strong
+                        className={`!font-medium ${item.payment === 'Não pagou' ? 'issue-note' : ''}`}
+                      >
+                        {item.payment}
+                      </strong>
+                      <small>{item.time}</small>
+                    </td>
+                    <td
+                      className={`text-right font-bold ${item.payment === 'Não pagou' || item.amount_cents === 0 ? 'issue-note' : 'text-foreground'}`}
+                    >
+                      {money.format(item.amount_cents / 100)}
+                    </td>
+                    <td />
+                  </tr>
+                );
+              }
+              const { item } = row;
+              return (
+                <tr
+                  key={row.key}
+                  className={`${item.id === recentlyAddedId ? 'recently-added' : ''} ${item.payment === 'Dinheiro' ? 'cash-payment' : ''} ${item.payment === 'PIX WILLIAN' ? 'pix-willian' : ''} ${hasPaymentOrPriceIssue(item) || item.custom_amount ? 'payment-issue' : ''}`}
+                >
+                  <td>
+                    <strong>{item.service}</strong>
+                    {item.service === 'Outro' && <small>{item.distribution === 'shop' ? 'Sem distribuição · 100% barbearia' : 'Com distribuição · 60% / 40%'}</small>}
+                    <small>{item.client}</small>
+                    {item.payment === 'Não pagou' && (
                       <small className="issue-note">
-                        Esperado:{' '}
-                        {money.format(
-                          expectedServicePrice(item.service, item.date)! / 100,
-                        )}
+                        Desconto no repasse: -{money.format(unpaidShopShare(item) / 100)}
                       </small>
                     )}
-                </td>
-                <td>
-                  <strong
-                    className={`!font-medium ${item.payment === 'Não pagou' ? 'issue-note' : ''}`}
-                  >
-                    {item.payment}
-                  </strong>
-                  <small>{item.time}</small>
-                </td>
-                <td
-                  className={`text-right font-bold ${item.custom_amount || (expectedServicePrice(item.service, item.date) !== null && item.amount_cents !== expectedServicePrice(item.service, item.date)) ? 'issue-note' : 'text-foreground'}`}
-                >
-                  {money.format(item.amount_cents / 100)}
-                </td>
-                <td>
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="text-muted-foreground hover:text-[#b45f16]"
-                      onClick={() => edit(item)}
-                      aria-label="Editar atendimento"
+                    {item.tip_cents > 0 && (
+                      <small className="tip-note">
+                        Caixinha: {money.format(item.tip_cents / 100)}
+                      </small>
+                    )}
+                    {row.key === lastAddedKey && (
+                      <small className="last-added-note">último adicionado*</small>
+                    )}
+                    {expectedServicePrice(item.service, item.date) !== null &&
+                      item.amount_cents !==
+                        expectedServicePrice(item.service, item.date) && (
+                        <small className="issue-note">
+                          Esperado:{' '}
+                          {money.format(
+                            expectedServicePrice(item.service, item.date)! / 100,
+                          )}
+                        </small>
+                      )}
+                  </td>
+                  <td>
+                    <strong
+                      className={`!font-medium ${item.payment === 'Não pagou' ? 'issue-note' : ''}`}
                     >
-                      <Pencil />
-                    </Button>
-                    <Delete onClick={() => remove('appointment', item.id)} />
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {monthlyCuts.map((item) => (
-              <tr
-                key={`monthly-${item.id}`}
-                className={`${item.payment === 'Dinheiro' ? 'cash-payment' : ''} ${item.payment === 'PIX WILLIAN' ? 'pix-willian' : ''} ${item.payment === 'Não pagou' || item.amount_cents === 0 ? 'payment-issue' : ''}`}
-              >
-                <td>
-                  <strong>Corte mensal</strong>
-                  <small>{item.client}</small>
-                  {item.payment === 'Não pagou' && (
-                    <small className="issue-note">
-                      Desconto no repasse: -{money.format(unpaidShopShare(item) / 100)}
-                    </small>
-                  )}
-                  <small>
-                    Plano com {item.cuts_total}{' '}
-                    {item.cuts_total === 1 ? 'corte' : 'cortes'}
-                  </small>
-                </td>
-                <td>
-                  <strong
-                    className={`!font-medium ${item.payment === 'Não pagou' ? 'issue-note' : ''}`}
+                      {item.payment}
+                    </strong>
+                    <small>{item.time}</small>
+                  </td>
+                  <td
+                    className={`text-right font-bold ${item.custom_amount || (expectedServicePrice(item.service, item.date) !== null && item.amount_cents !== expectedServicePrice(item.service, item.date)) ? 'issue-note' : 'text-foreground'}`}
                   >
-                    {item.payment}
-                  </strong>
-                  <small>{item.time}</small>
-                </td>
-                <td
-                  className={`text-right font-bold ${item.payment === 'Não pagou' || item.amount_cents === 0 ? 'issue-note' : 'text-foreground'}`}
-                >
-                  {money.format(item.amount_cents / 100)}
-                </td>
-                <td />
-              </tr>
-            ))}
+                    {money.format(item.amount_cents / 100)}
+                  </td>
+                  <td>
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:text-[#b45f16]"
+                        onClick={() => edit(item)}
+                        aria-label="Editar atendimento"
+                      >
+                        <Pencil />
+                      </Button>
+                      <Delete onClick={() => remove('appointment', item.id)} />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (

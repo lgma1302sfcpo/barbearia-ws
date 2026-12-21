@@ -243,3 +243,17 @@ export function buildMonthlySummary(data: MonthlySummaryInput) {
     })),
   };
 }
+
+type CreatedEntry = { id: number; created_at: string };
+
+// Appointments and monthly plans have separate id sequences, so the order in
+// which they were added can only be compared through created_at.
+export function orderByCreation<A extends CreatedEntry, M extends CreatedEntry>(
+  appointments: readonly A[],
+  monthlyCuts: readonly M[],
+) {
+  return [
+    ...appointments.map((item) => ({ kind: 'appointment' as const, key: `appointment-${item.id}`, item })),
+    ...monthlyCuts.map((item) => ({ kind: 'monthly' as const, key: `monthly-${item.id}`, item })),
+  ].sort((a, b) => a.item.created_at.localeCompare(b.item.created_at) || a.item.id - b.item.id);
+}
