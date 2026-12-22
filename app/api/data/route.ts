@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     const amountCents = positiveInt(body.amountCents);
     const tipCents = positiveInt(body.tipCents);
     const customAmount = body.customAmount === true;
-    const distribution = service === 'Outro' && body.distribution === 'shop'
+    const distribution = service === 'Outro' && (body.distribution === 'shop' || body.distribution === 'professional')
       ? body.distribution
       : 'split';
     if (
@@ -336,7 +336,7 @@ export async function PATCH(request: Request) {
   const amountCents = positiveInt(body.amountCents);
   const tipCents = positiveInt(body.tipCents);
   const customAmount = body.customAmount === true;
-  const distribution = service === 'Outro' && body.distribution === 'shop'
+  const distribution = service === 'Outro' && (body.distribution === 'shop' || body.distribution === 'professional')
       ? body.distribution
       : 'split';
   if (

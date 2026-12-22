@@ -4,8 +4,16 @@ type ServicePayment = {
   distribution?: string;
 };
 
+// 'split' = 60% profissional / 40% barbearia; 'shop' = 100% barbearia;
+// 'professional' = 100% profissional.
+export function professionalRate(distribution?: string) {
+  if (distribution === 'shop') return 0;
+  if (distribution === 'professional') return 1;
+  return 0.6;
+}
+
 export function professionalShare(item: ServicePayment) {
-  return item.amount_cents * (item.distribution === 'shop' ? 0 : 0.6);
+  return item.amount_cents * professionalRate(item.distribution);
 }
 
 export function distributionAdjustment(items: readonly ServicePayment[]) {
@@ -102,7 +110,9 @@ export function buildDailySummary({ appointments, monthlyCuts, expenses, sales }
         tone: 'warning',
         text: deduction > 0
           ? `${label} não pagou. ${summaryAmount(deduction)} descontados do repasse de ${item.professional}, como parte da barbearia a compensar.`
-          : `${label} não pagou e está sem valor. Informe o preço para calcular o desconto no repasse de ${item.professional}.`,
+          : item.amount_cents > 0
+            ? `${label} não pagou. O serviço é 100% de ${item.professional}, então não há desconto no repasse.`
+            : `${label} não pagou e está sem valor. Informe o preço para calcular o desconto no repasse de ${item.professional}.`,
       });
     } else if (item.payment === 'Misto') {
       entries.push({
@@ -187,6 +197,7 @@ function summarizePeriod({ appointments, monthlyCuts, expenses, beverageSales }:
       share,
       shopShare: gross - share,
       shopOnly: sumBy(paid.filter((item) => item.distribution === 'shop'), (item) => item.amount_cents),
+      professionalOnly: sumBy(paid.filter((item) => item.distribution === 'professional'), (item) => item.amount_cents),
       tips,
       unpaid,
       expenses: ownExpenses,

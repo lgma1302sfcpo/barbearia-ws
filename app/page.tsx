@@ -38,6 +38,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   distributionAdjustment,
+  professionalRate,
   unpaidShopShare,
   pixFlavioPaidShare,
   professionalBalance,
@@ -59,7 +60,7 @@ type Appointment = {
   amount_cents: number;
   tip_cents: number;
   custom_amount: boolean;
-  distribution?: 'split' | 'shop';
+  distribution?: 'split' | 'shop' | 'professional';
   time: string;
   created_at: string;
 };
@@ -146,6 +147,12 @@ const emptyData: DataSet = {
   monthlyCuts: [],
 };
 const today = new Date().toLocaleDateString('en-CA');
+const distributionLabel = (distribution?: string) =>
+  distribution === 'shop'
+    ? '100% barbearia'
+    : distribution === 'professional'
+      ? '100% profissional'
+      : '60% / 40%';
 const SERVICE_OPTIONS = [
   { name: 'Corte', cents: 4000 },
   { name: 'Corte + barba', cents: 7000 },
@@ -464,7 +471,7 @@ export default function Home() {
         item.service,
         item.client,
         (item.amount_cents / 100).toFixed(2).replace('.', ','),
-        item.distribution === 'shop' ? '100% barbearia' : '60% / 40%',
+        distributionLabel(item.distribution),
       ]),
     ];
     const csv =
@@ -1124,6 +1131,7 @@ function Appointments({
               >
                 <NativeSelectOption value="split">Com distribuição · 60% / 40%</NativeSelectOption>
                 <NativeSelectOption value="shop">Sem distribuição · 100% barbearia</NativeSelectOption>
+                <NativeSelectOption value="professional">Sem distribuição · 100% profissional</NativeSelectOption>
               </NativeSelect>
             </Field>
           )}
@@ -1196,7 +1204,8 @@ function Appointments({
             </Field>
           </div>
           <Split cents={toCents(amount)} tipCents={toCents(tip)} distribution={distribution} payment={payment} />
-          {payment === 'Não pagou' && (
+          {payment === 'Não pagou' &&
+            !(service === 'Outro' && distribution === 'professional') && (
             <p className="text-xs text-orange-700">
               A parte da barbearia será descontada do repasse do profissional,
               mesmo que o saldo fique negativo.
@@ -1204,7 +1213,7 @@ function Appointments({
           )}
           {payment === 'PIX FLAVIO' && (
             <p className="text-xs text-muted-foreground">
-              PIX FLAVIO: {money.format(toCents(amount) * (distribution === 'shop' ? 0 : 0.6) / 100)} do profissional
+              PIX FLAVIO: {money.format(toCents(amount) * professionalRate(distribution) / 100)} do profissional
               já pagos e descontados do repasse de Flávio.
             </p>
           )}
@@ -1341,7 +1350,7 @@ function ProfessionalPanel({
                 >
                   <td>
                     <strong>{item.service}</strong>
-                    {item.service === 'Outro' && <small>{item.distribution === 'shop' ? 'Sem distribuição · 100% barbearia' : 'Com distribuição · 60% / 40%'}</small>}
+                    {item.service === 'Outro' && <small>{item.distribution === 'split' || !item.distribution ? 'Com distribuição · 60% / 40%' : `Sem distribuição · ${distributionLabel(item.distribution)}`}</small>}
                     <small>{item.client}</small>
                     {item.payment === 'Não pagou' && (
                       <small className="issue-note">
@@ -2480,7 +2489,7 @@ function MonthlyShares({ total }: { total: PeriodSummary }) {
         label="Parte do Flávio · 60%"
         value={total.flavio.share}
         detail={`Fez ${money.format(total.flavio.gross / 100)} no mês`}
-        note={shopOnlyNote(total.flavio.shopOnly)}
+        note={exclusiveNote(total.flavio)}
         className="border-[#8fc8b9] bg-[#e7f3ef]"
       />
       <ShareCard
@@ -2488,7 +2497,7 @@ function MonthlyShares({ total }: { total: PeriodSummary }) {
         label="Parte do Fernando · 60%"
         value={total.fernando.share}
         detail={`Fez ${money.format(total.fernando.gross / 100)} no mês`}
-        note={shopOnlyNote(total.fernando.shopOnly)}
+        note={exclusiveNote(total.fernando)}
         className="border-[#b6b9dd] bg-[#eeeefa]"
       />
       <ShareCard
@@ -2501,10 +2510,22 @@ function MonthlyShares({ total }: { total: PeriodSummary }) {
     </>
   );
 }
-const shopOnlyNote = (cents: number) =>
-  cents > 0
-    ? `Inclui ${money.format(cents / 100)} em serviços 100% da barbearia`
-    : undefined;
+const exclusiveNote = ({
+  shopOnly,
+  professionalOnly,
+}: {
+  shopOnly: number;
+  professionalOnly: number;
+}) =>
+  [
+    professionalOnly > 0 &&
+      `${money.format(professionalOnly / 100)} em serviços 100% do profissional`,
+    shopOnly > 0 &&
+      `${money.format(shopOnly / 100)} em serviços 100% da barbearia`,
+  ]
+    .filter(Boolean)
+    .join(' e ')
+    .replace(/^(.)/, 'Inclui $1') || undefined;
 function ShareCard({
   icon,
   label,
@@ -3008,7 +3029,7 @@ function Payment({
   );
 }
 function Split({ cents, tipCents = 0, distribution = 'split', payment = '' }: { cents: number; tipCents?: number; distribution?: string; payment?: string }) {
-  const rate = distribution === 'shop' ? 0 : 0.6;
+  const rate = professionalRate(distribution);
   const item = { amount_cents: cents, distribution, payment };
   const unpaid = payment === 'Não pagou';
   const share = unpaid ? -unpaidShopShare(item) : professionalShare(item);
