@@ -68,12 +68,12 @@ export async function POST(request: Request) {
       !['Flávio', 'Fernando'].includes(professional) ||
       !payment ||
       !service ||
-      amountCents < 1
+      (amountCents < 1 && tipCents < 1)
     ) {
       return json(
         {
           error:
-            'Selecione profissional e pagamento e preencha serviço, data e valor.',
+            'Selecione profissional e pagamento e preencha serviço, data e valor (ou só a caixinha).',
         },
         400,
       );
@@ -345,12 +345,12 @@ export async function PATCH(request: Request) {
     !['Flávio', 'Fernando'].includes(professional) ||
     !payment ||
     !service ||
-    amountCents < 1
+    (amountCents < 1 && tipCents < 1)
   ) {
     return json(
       {
         error:
-          'Selecione profissional e pagamento e preencha serviço, data e valor.',
+          'Selecione profissional e pagamento e preencha serviço, data e valor (ou só a caixinha).',
       },
       400,
     );
