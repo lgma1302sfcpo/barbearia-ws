@@ -789,11 +789,9 @@ export default function Home() {
                 value={money.format(shopServiceShare(totals.services - totals.caixinha, totals.flavioAdjustment + totals.fernandoAdjustment) / 100)}
               />
               {totals.caixinha > 0 && (
-                <Summary
-                  icon={<Banknote />}
-                  label="Caixinha"
-                  value={money.format(totals.caixinha / 100)}
-                  valueClassName="text-amber-600"
+                <TipsSummary
+                  flavio={totals.flavioTips}
+                  fernando={totals.fernandoTips}
                 />
               )}
               {totals.naoPagou > 0 && (
@@ -2844,6 +2842,36 @@ function ProfessionalSplitSummary({
               -{money.format(fernandoExpenses / 100)} em gastos
             </p>
           )}
+        </div>
+      </div>
+    </article>
+  );
+}
+function TipsSummary({
+  flavio,
+  fernando,
+}: {
+  flavio: number;
+  fernando: number;
+}) {
+  return (
+    <article className="rounded-2xl border bg-card p-5 shadow-sm">
+      <span className="mb-3 grid size-9 place-items-center rounded-xl bg-muted text-muted-foreground [&_svg]:size-4">
+        <Banknote />
+      </span>
+      <p className="text-sm text-muted-foreground">Caixinha</p>
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <div>
+          <p className="text-xs font-semibold text-[#397567]">Flávio</p>
+          <p className="text-lg font-black tabular-nums text-amber-600">
+            {money.format(flavio / 100)}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-[#565b91]">Fernando</p>
+          <p className="text-lg font-black tabular-nums text-amber-600">
+            {money.format(fernando / 100)}
+          </p>
         </div>
       </div>
     </article>
